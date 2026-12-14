@@ -8,3 +8,13 @@ main{min-height:72vh;padding-bottom:50px}.hero{padding:clamp(54px,8vw,100px) 0 4
 
 /* Original conceptual greenhouse illustration, restored in the V2 hero. */
 .diagram{margin:0;min-width:0}.diagram svg{width:100%;height:auto;display:block;background:var(--panel);border:1px solid var(--line)}.diagram figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;color:var(--soft);font-size:.875rem;padding:10px 0 0}.diagram figcaption span:first-child{font-weight:700}@media(max-width:650px){.diagram{margin-top:24px}}
+
+/* Pair the two case studies without making the homepage a project catalogue. */
+.project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.15rem;margin:1.4rem 0 0}
+.project{background:#eeeee3;border:1px solid #d5dac5;border-radius:.65rem;padding:clamp(1.15rem,3vw,2rem);display:flex;flex-direction:column;align-items:flex-start}
+.project h2{margin:.5rem 0;font-size:clamp(1.55rem,3vw,2.4rem)}
+.project h2>a{text-decoration:none}
+.project h2>a:hover{text-decoration:underline}
+.project p:not(.eyebrow){margin:0 0 1.1rem;max-width:48ch}
+.project .source{margin-top:auto}
+@media(max-width:620px){.project-grid{grid-template-columns:1fr}}
