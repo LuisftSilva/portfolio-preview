@@ -8,6 +8,7 @@ if (form) {
   const live = document.querySelector("#form-result");
   const emailFallback = form.querySelector(".email-fallback");
   const ui = form.dataset;
+  const direct = ui.delivery === "verified";
   let preparing = false;
 
   function show(text, state) {
@@ -36,7 +37,11 @@ if (form) {
   button.hidden = false;
   button.disabled = false;
   copy.hidden = false;
-  button.textContent = ui.send;
+  button.textContent = direct ? ui.directSend : ui.send;
+  if (direct) {
+    document.querySelector(".form-pending").textContent = ui.directInfo;
+    document.querySelector("#form-privacy").firstChild.textContent = ui.directPrivacy + " ";
+  }
 
   copy.addEventListener("click", async () => {
     if (!form.reportValidity()) return;
@@ -48,7 +53,7 @@ if (form) {
     }
   });
 
-  form.addEventListener("submit", event => {
+  form.addEventListener("submit", async event => {
     event.preventDefault();
     if (preparing || !form.reportValidity()) return;
     if (form.querySelector("#enquiry-check").value) return;
@@ -59,6 +64,27 @@ if (form) {
     const target = mailto();
     emailFallback.href = target;
     emailFallback.textContent = ui.openEmail;
+    if (direct) {
+      try {
+        const payload = Object.fromEntries([...new FormData(form)].filter(([k]) => ["name","email","company","stage","message","_gotcha"].includes(k)));
+        const res = await fetch("/api/contact", {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!res.ok || (await res.json()).ok !== true) throw Error();
+        form.reset();
+        show(ui.directDone, "success");
+      } catch {
+        show(ui.directFailed, "error");
+      } finally {
+        button.disabled = false;
+        button.textContent = ui.directSend;
+        preparing = false;
+      }
+      return;
+    }
     show(ui.prepared, "success");
     button.disabled = false;
     button.textContent = ui.send;
