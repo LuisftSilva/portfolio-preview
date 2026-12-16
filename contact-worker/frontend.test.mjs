@@ -7,7 +7,7 @@ for (const mode of ["disabled","ok","error","badjson"]) {
  let runner,called=0,reset=0;
  const form={dataset:ui,querySelector(q){return q.startsWith("button")?button:q===".copy-enquiry"?copy:q===".email-fallback"?fallback:{value:""}},querySelectorAll(){return []},reportValidity(){return true},reset(){reset++},addEventListener(_,fn){runner=fn}};
  const document={querySelector(q){return q==="#project-enquiry"?form:q==="#form-result"?live:{firstChild:{}}}};
- vm.runInNewContext(JS,{window,document,FormData:class {constructor(){return [["name","example"],["forbidden","ignored"]]}},AbortSignal,fetch:async(url,item)=>{called++;assert.equal(url,"/api/contact");assert.equal(item.body,'{"name":"example"}');return {ok:mode!=="error",json:async()=>({ok:mode!=="badjson"})}}});
+ vm.runInNewContext(JS,{window,document,FormData:class {constructor(){return [["name","example"],["forbidden","ignored"]]}},AbortSignal,fetch:async(url,item)=>{called++;assert.equal(url,"https://forms.luisfts.com/api/contact");assert.equal(item.mode,"cors");assert.equal(item.credentials,"omit");assert.equal(item.body,'{"name":"example"}');return {ok:mode!=="error",json:async()=>({ok:mode!=="badjson"})}}});
  await runner({preventDefault(){}});
  assert.equal(button.disabled,false);
  assert.equal(called,mode==="disabled"?0:1);
