@@ -1,0 +1,18 @@
+import { handle } from "./core.mjs";
+import assert from "node:assert/strict";
+const env={CONTACT_FROM:"contact@luisfts.com",CONTACT_TO:"inbox@example.com",MAILER:{},CONTACT_LIMITER:{limit:async()=>({success:true})}};
+const body={name:"Teste Luís",email:"sender@example.com",stage:"software",message:"A message that is long enough."};
+const req=(data=body,headers={},method="POST")=>new Request("https://luisfts.com/api/contact",{method,headers:{"origin":"https://luisfts.com","content-type":"application/json","cf-connecting-ip":"192.0.2.1",...headers},...(method==="POST"?{body:JSON.stringify(data)}:{})});
+let sent=0;
+const send=async (from,to,raw)=>{sent++;assert.equal(to,"inbox@example.com");assert.match(raw,/Reply-To: sender@example\.com/);assert.match(raw,/Content-Transfer-Encoding: base64/);};
+assert.equal((await handle(req(),env,send)).status,200);
+assert.equal((await handle(req({...body,_gotcha:"bot"}),env,send)).status,400);
+assert.equal((await handle(req({...body,email:"a@b.co\r\nCc: x@y.com"}),env,send)).status,400);
+assert.equal((await handle(req(body,{origin:"https://other.example"}),env,send)).status,403);
+assert.equal((await handle(req(body,{},"GET"),env,send)).status,405);
+assert.equal((await handle(req({...body,message:"X".repeat(17000)}),env,send)).status,400);
+assert.equal((await handle(req(),{...env,CONTACT_LIMITER:{limit:async()=>({success:false})}},send)).status,429);
+assert.equal((await handle(req(),{...env,MAILER:undefined},send)).status,503);
+assert.equal((await handle(req(),env,async()=>{throw Error("transport");})).status,502);
+assert.equal(sent,1);
+console.log("9 endpoint assertions passed");
