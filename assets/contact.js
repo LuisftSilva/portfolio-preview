@@ -67,8 +67,10 @@ if (form) {
     if (direct) {
       try {
         const payload = Object.fromEntries([...new FormData(form)].filter(([k]) => ["name","email","company","stage","message","_gotcha"].includes(k)));
-        const res = await fetch("/api/contact", {
+        const res = await fetch("https://forms.luisfts.com/api/contact", {
           method: "POST",
+          mode: "cors",
+          credentials: "omit",
           headers: {"Content-Type":"application/json"},
           body: JSON.stringify(payload),
           signal: AbortSignal.timeout(12000),
