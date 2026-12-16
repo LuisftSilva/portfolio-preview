@@ -1,8 +1,9 @@
+const API = "https://forms.luisfts.com";
 const ORIGIN = "https://luisfts.com";
 const MAX_BYTES = 16_384;
 const STAGES = new Set(["", "investment", "startup", "upgrade", "software", "other"]);
 const ADDRESS = /^[A-Za-z0-9._%+!-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,63}$/;
-const reply = (status, ok = false) => new Response(JSON.stringify({ok}), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+const reply = (status, ok = false) => new Response(JSON.stringify({ok}), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","access-control-allow-origin":ORIGIN,"vary":"Origin"}});
 async function readJson(request) {
   const rd = request.body?.getReader();
   if (!rd) throw Error();
@@ -26,9 +27,13 @@ function field(data, key, min, max, oneLine = true) {
 }
 export async function handle(request, env, send) {
   const u = new URL(request.url);
-  if (u.origin !== ORIGIN || u.pathname !== "/api/contact") return reply(404);
-  if (request.method !== "POST") return reply(405);
+  if (u.origin !== API || u.pathname !== "/api/contact") return reply(404);
+  if (!["POST","OPTIONS"].includes(request.method)) return reply(405);
   if (request.headers.get("origin") !== ORIGIN) return reply(403);
+  if (request.method === "OPTIONS") {
+    if (request.headers.get("access-control-request-method") !== "POST") return reply(405);
+    return new Response(null, {status:204, headers:{"access-control-allow-origin":ORIGIN,"access-control-allow-methods":"POST","access-control-allow-headers":"content-type","access-control-max-age":"600","vary":"Origin, Access-Control-Request-Method, Access-Control-Request-Headers"}});
+  }
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get("content-type") ?? "")) return reply(415);
   if (Number(request.headers.get("content-length")) > MAX_BYTES) return reply(413);
   const ip = request.headers.get("cf-connecting-ip");
