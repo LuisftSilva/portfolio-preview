@@ -4,94 +4,55 @@ const form = document.querySelector("#project-enquiry");
 
 if (form) {
   const button = form.querySelector('button[type="submit"]');
-  const copy = form.querySelector(".copy-enquiry");
   const live = document.querySelector("#form-result");
-  const emailFallback = form.querySelector(".email-fallback");
   const ui = form.dataset;
-  const direct = ui.delivery === "verified";
-  let preparing = false;
+  let sending = false;
 
   function show(text, state) {
     live.textContent = text;
     live.dataset.state = state;
   }
 
-  function draft() {
-    return [...form.querySelectorAll(".field input, .field select, .field textarea")]
-      .filter(field => field.value.trim())
-      .map(field => {
-        const value = field.tagName === "SELECT"
-          ? field.selectedOptions[0].textContent
-          : field.value.trim();
-        return `${field.labels[0].textContent}: ${value}`;
-      })
-      .join("\n\n");
-  }
-
-  function mailto() {
-    const subject = encodeURIComponent(ui.subject);
-    const body = encodeURIComponent(draft());
-    return `mailto:contact@luisfts.com?subject=${subject}&body=${body}`;
-  }
-
   button.hidden = false;
   button.disabled = false;
-  copy.hidden = false;
-  button.textContent = direct ? ui.directSend : ui.send;
-  if (direct) {
-    document.querySelector(".form-pending").textContent = ui.directInfo;
-    document.querySelector("#form-privacy").firstChild.textContent = ui.directPrivacy + " ";
-  }
-
-  copy.addEventListener("click", async () => {
-    if (!form.reportValidity()) return;
-    try {
-      await navigator.clipboard.writeText(draft());
-      show(ui.copied, "success");
-    } catch {
-      show(ui.copyerror, "error");
-    }
-  });
+  button.textContent = ui.directSend;
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (preparing || !form.reportValidity()) return;
+    if (sending || !form.reportValidity()) return;
     if (form.querySelector("#enquiry-check").value) return;
 
-    preparing = true;
+    sending = true;
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
     button.textContent = ui.sending;
-    const target = mailto();
-    emailFallback.href = target;
-    emailFallback.textContent = ui.openEmail;
-    if (direct) {
-      try {
-        const payload = Object.fromEntries([...new FormData(form)].filter(([k]) => ["name","email","company","stage","message","_gotcha"].includes(k)));
-        const res = await fetch("https://forms.luisfts.com/api/contact", {
-          method: "POST",
-          mode: "cors",
-          credentials: "omit",
-          headers: {"Content-Type":"application/json"},
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(12000),
-        });
-        if (!res.ok || (await res.json()).ok !== true) throw Error();
-        form.reset();
-        show(ui.directDone, "success");
-      } catch {
-        show(ui.directFailed, "error");
-      } finally {
-        button.disabled = false;
-        button.textContent = ui.directSend;
-        preparing = false;
-      }
-      return;
-    }
-    show(ui.prepared, "success");
-    button.disabled = false;
-    button.textContent = ui.send;
-    preparing = false;
 
-    window.location.href = target;
+    try {
+      const payload = Object.fromEntries(
+        [...new FormData(form)].filter(([key]) =>
+          ["name", "email", "company", "stage", "message", "_gotcha"].includes(key)
+        )
+      );
+      const response = await fetch("https://forms.luisfts.com/api/contact", {
+        method: "POST",
+        mode: "cors",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(30000),
+      });
+      const result = await response.json();
+      if (!response.ok || result.ok !== true) throw new Error("Contact delivery failed");
+
+      form.reset();
+      show(ui.directDone, "success");
+    } catch {
+      show(ui.directFailed, "error");
+    } finally {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+      button.textContent = ui.directSend;
+      sending = false;
+    }
   });
 }
