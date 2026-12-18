@@ -16,6 +16,10 @@ if (form) {
   button.hidden = false;
   button.disabled = false;
   button.textContent = ui.directSend;
+  const pending = document.querySelector(".form-pending");
+  if (pending) pending.textContent = ui.directInfo;
+  const privacy = form.querySelector("#form-privacy");
+  if (privacy) privacy.firstChild.textContent = ui.directPrivacy + " ";
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
