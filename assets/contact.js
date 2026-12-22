@@ -13,6 +13,21 @@ if (form) {
     live.dataset.state = state;
   }
 
+  function buildPayload() {
+    const allowed = ["name", "email", "company", "stage", "message", "_gotcha"];
+    const payload = {};
+    const elements = form.elements;
+
+    for (let i = 0; i < elements.length; i++) {
+      const field = elements[i];
+      if (!field || !field.name || allowed.indexOf(field.name) === -1) continue;
+      if ((field.type === "checkbox" || field.type === "radio") && !field.checked) continue;
+      payload[field.name] = field.value;
+    }
+
+    return payload;
+  }
+
   button.hidden = false;
   button.disabled = false;
   button.textContent = ui.directSend;
@@ -23,7 +38,12 @@ if (form) {
 
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (sending || !form.reportValidity()) return;
+    if (sending) return;
+
+    if (typeof form.checkValidity === "function" && !form.checkValidity()) {
+      if (typeof form.reportValidity === "function") form.reportValidity();
+      return;
+    }
     if (form.querySelector("#enquiry-check").value) return;
 
     sending = true;
@@ -31,20 +51,28 @@ if (form) {
     button.setAttribute("aria-busy", "true");
     button.textContent = ui.sending;
 
+    let controller = null;
+    let timeoutId = null;
+
     try {
-      const payload = Object.fromEntries(
-        [...new FormData(form)].filter(([key]) =>
-          ["name", "email", "company", "stage", "message", "_gotcha"].includes(key)
-        )
-      );
-      const response = await fetch("https://forms.luisfts.com/api/contact", {
+      const payload = buildPayload();
+      const request = {
         method: "POST",
         mode: "cors",
         credentials: "omit",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(30000),
-      });
+      };
+
+      if (typeof AbortController === "function") {
+        controller = new AbortController();
+        request.signal = controller.signal;
+        timeoutId = window.setTimeout(function () {
+          controller.abort();
+        }, 30000);
+      }
+
+      const response = await fetch("https://forms.luisfts.com/api/contact", request);
       const result = await response.json();
       if (!response.ok || result.ok !== true) throw new Error("Contact delivery failed");
 
@@ -53,6 +81,7 @@ if (form) {
     } catch {
       show(ui.directFailed, "error");
     } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
       button.disabled = false;
       button.removeAttribute("aria-busy");
       button.textContent = ui.directSend;

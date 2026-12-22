@@ -1,19 +1,113 @@
-import vm from "node:vm"; import assert from "node:assert/strict";
+import vm from "node:vm";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const JS = readFileSync(new URL("../assets/contact.js",import.meta.url),"utf8");
-for (const mode of ["disabled","ok","error","badjson"]) {
- const ui={delivery: mode==="disabled"?"fallback":"verified",send:"fallback",prepared:"draft",directSend:"send",directDone:"accepted",directFailed:"failed"};
- const button={},live={dataset:{}},copy={addEventListener(){}},fallback={},window={location:{}};
- let runner,called=0,reset=0;
- const form={dataset:ui,querySelector(q){return q.startsWith("button")?button:q===".copy-enquiry"?copy:q===".email-fallback"?fallback:{value:""}},querySelectorAll(){return []},reportValidity(){return true},reset(){reset++},addEventListener(_,fn){runner=fn}};
- const document={querySelector(q){return q==="#project-enquiry"?form:q==="#form-result"?live:{firstChild:{}}}};
- vm.runInNewContext(JS,{window,document,FormData:class {constructor(){return [["name","example"],["forbidden","ignored"]]}},AbortSignal,fetch:async(url,item)=>{called++;assert.equal(url,"https://forms.luisfts.com/api/contact");assert.equal(item.mode,"cors");assert.equal(item.credentials,"omit");assert.equal(item.body,'{"name":"example"}');return {ok:mode!=="error",json:async()=>({ok:mode!=="badjson"})}}});
- await runner({preventDefault(){}});
- assert.equal(button.disabled,false);
- assert.equal(called,mode==="disabled"?0:1);
- assert.equal(reset,mode==="ok"?1:0);
- assert.equal(live.textContent,mode==="disabled"?"draft":mode==="ok"?"accepted":"failed");
- assert.match(fallback.href,/^mailto:contact@luisfts\.com/);
- assert.equal(Boolean(window.location.href),mode==="disabled");
+
+const JS = readFileSync(new URL("../assets/contact.js", import.meta.url), "utf8");
+
+for (const mode of ["ok", "http-error", "bad-json", "transport-error", "legacy-safari"]) {
+  const ui = {
+    directSend: "send",
+    directInfo: "info",
+    directPrivacy: "privacy",
+    sending: "sending",
+    directDone: "sent",
+    directFailed: "failed",
+  };
+  const button = {
+    disabled: true,
+    hidden: true,
+    textContent: "",
+    setAttribute() {},
+    removeAttribute() {},
+  };
+  const live = { dataset: {}, textContent: "" };
+  const privacy = { firstChild: { textContent: "" } };
+  const fields = {
+    name: { name: "name", value: "Example", type: "text" },
+    email: { name: "email", value: "sender@example.com", type: "email" },
+    company: { name: "company", value: "", type: "text" },
+    stage: { name: "stage", value: "software", type: "select-one" },
+    message: { name: "message", value: "A message long enough.", type: "textarea" },
+    _gotcha: { name: "_gotcha", value: "", type: "text" },
+    _subject: { name: "_subject", value: "must-not-send", type: "hidden" },
+  };
+  const formElements = [
+    fields.name, fields.email, fields.company, fields.stage,
+    fields.message, fields._gotcha, fields._subject,
+  ];
+  let runner;
+  let called = 0;
+  let reset = 0;
+  let scheduled = 0;
+  let cleared = 0;
+
+  const form = {
+    dataset: ui,
+    elements: formElements,
+    querySelector(selector) {
+      if (selector.startsWith("button")) return button;
+      if (selector === "#enquiry-check") return fields._gotcha;
+      if (selector === "#form-privacy") return privacy;
+      return null;
+    },
+    checkValidity() { return true; },
+    reset() { reset++; },
+    addEventListener(_, fn) { runner = fn; },
+  };
+  const pending = { textContent: "" };
+  const document = {
+    querySelector(selector) {
+      if (selector === "#project-enquiry") return form;
+      if (selector === "#form-result") return live;
+      if (selector === ".form-pending") return pending;
+      return null;
+    },
+  };
+  const window = {
+    setTimeout(fn, ms) { scheduled++; assert.equal(ms, 30000); return 17; },
+    clearTimeout(id) { cleared++; assert.equal(id, 17); },
+  };
+
+  class MockAbortController {
+    constructor() { this.signal = { aborted: false }; }
+    abort() { this.signal.aborted = true; }
+  }
+
+  const context = {
+    window,
+    document,
+    fetch: async (url, request) => {
+      called++;
+      assert.equal(url, "https://forms.luisfts.com/api/contact");
+      assert.equal(request.method, "POST");
+      assert.equal(request.mode, "cors");
+      assert.equal(request.credentials, "omit");
+      assert.equal(
+        request.body,
+        '{"name":"Example","email":"sender@example.com","company":"","stage":"software","message":"A message long enough.","_gotcha":""}',
+      );
+      assert.equal(request.body.includes("_subject"), false);
+      if (mode === "legacy-safari") assert.equal("signal" in request, false);
+      else assert.equal(Boolean(request.signal), true);
+      if (mode === "transport-error") throw new Error("network");
+      return {
+        ok: mode !== "http-error",
+        json: async () => ({ ok: mode !== "bad-json" }),
+      };
+    },
+  };
+  if (mode !== "legacy-safari") context.AbortController = MockAbortController;
+
+  vm.runInNewContext(JS, context);
+  await runner({ preventDefault() {} });
+
+  assert.equal(button.disabled, false);
+  assert.equal(button.hidden, false);
+  assert.equal(called, 1);
+  assert.equal(reset, mode === "ok" || mode === "legacy-safari" ? 1 : 0);
+  assert.equal(live.textContent, mode === "ok" || mode === "legacy-safari" ? "sent" : "failed");
+  assert.equal(scheduled, mode === "legacy-safari" ? 0 : 1);
+  assert.equal(cleared, mode === "legacy-safari" ? 0 : 1);
 }
-console.log("4 browser-flow harness scenarios passed");
+
+console.log("Contact form compatibility scenarios passed");
