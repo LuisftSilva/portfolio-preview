@@ -28,6 +28,16 @@ if (form) {
     return payload;
   }
 
+  function failureMessage(error) {
+    const status = error && typeof error.status === "number" ? error.status : 0;
+    if (status === 400) return ui.directInvalid || ui.directFailed;
+    if (status === 429) return ui.directRateLimited || ui.directFailed;
+    if (status === 408 || status === 502 || status === 503 || status >= 500) {
+      return ui.directUnavailable || ui.directFailed;
+    }
+    return ui.directNetworkFailed || ui.directFailed;
+  }
+
   button.hidden = false;
   button.disabled = false;
   button.textContent = ui.directSend;
@@ -73,13 +83,18 @@ if (form) {
       }
 
       const response = await fetch("https://forms.luisfts.com/api/contact", request);
+      if (!response.ok) {
+        const error = new Error("Contact delivery failed");
+        error.status = response.status;
+        throw error;
+      }
       const result = await response.json();
-      if (!response.ok || result.ok !== true) throw new Error("Contact delivery failed");
+      if (!result || result.ok !== true) throw new Error("Contact delivery failed");
 
       form.reset();
       show(ui.directDone, "success");
-    } catch {
-      show(ui.directFailed, "error");
+    } catch (error) {
+      show(failureMessage(error), "error");
     } finally {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
       button.disabled = false;

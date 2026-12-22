@@ -3,8 +3,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const JS = readFileSync(new URL("../assets/contact.js", import.meta.url), "utf8");
+const modes = ["ok", "http-400", "http-429", "http-503", "http-500", "bad-json", "transport-error", "legacy-safari"];
+const expectedMessage = {
+  ok: "sent",
+  "http-400": "invalid",
+  "http-429": "limited",
+  "http-503": "unavailable",
+  "http-500": "unavailable",
+  "bad-json": "network",
+  "transport-error": "network",
+  "legacy-safari": "sent",
+};
+const statusByMode = {"http-400":400,"http-429":429,"http-503":503,"http-500":500};
 
-for (const mode of ["ok", "http-error", "bad-json", "transport-error", "legacy-safari"]) {
+for (const mode of modes) {
   const ui = {
     directSend: "send",
     directInfo: "info",
@@ -12,6 +24,10 @@ for (const mode of ["ok", "http-error", "bad-json", "transport-error", "legacy-s
     sending: "sending",
     directDone: "sent",
     directFailed: "failed",
+    directInvalid: "invalid",
+    directRateLimited: "limited",
+    directUnavailable: "unavailable",
+    directNetworkFailed: "network",
   };
   const button = {
     disabled: true,
@@ -90,9 +106,11 @@ for (const mode of ["ok", "http-error", "bad-json", "transport-error", "legacy-s
       if (mode === "legacy-safari") assert.equal("signal" in request, false);
       else assert.equal(Boolean(request.signal), true);
       if (mode === "transport-error") throw new Error("network");
+      const status = statusByMode[mode] || 200;
       return {
-        ok: mode !== "http-error",
-        json: async () => ({ ok: mode !== "bad-json" }),
+        ok: status >= 200 && status < 300,
+        status,
+        json: async () => ({ok: mode === "ok" || mode === "legacy-safari"}),
       };
     },
   };
@@ -105,9 +123,10 @@ for (const mode of ["ok", "http-error", "bad-json", "transport-error", "legacy-s
   assert.equal(button.hidden, false);
   assert.equal(called, 1);
   assert.equal(reset, mode === "ok" || mode === "legacy-safari" ? 1 : 0);
-  assert.equal(live.textContent, mode === "ok" || mode === "legacy-safari" ? "sent" : "failed");
+  assert.equal(live.textContent, expectedMessage[mode]);
+  assert.equal(live.dataset.state, mode === "ok" || mode === "legacy-safari" ? "success" : "error");
   assert.equal(scheduled, mode === "legacy-safari" ? 0 : 1);
   assert.equal(cleared, mode === "legacy-safari" ? 0 : 1);
 }
 
-console.log("Contact form compatibility scenarios passed");
+console.log("Contact form status and compatibility scenarios passed");
